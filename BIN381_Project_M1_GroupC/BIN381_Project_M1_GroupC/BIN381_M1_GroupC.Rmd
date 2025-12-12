@@ -1,0 +1,1124 @@
+---
+title: "BIN381_Project_M1_GroupC"
+author: "MD de Klerk"
+date: "2025-09-04"
+output:
+  html_document: default
+  word_document: default
+  pdf_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+##LIBRARIES
+
+```{r}
+
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+library(stringr)
+library(forcats)
+
+
+
+```
+
+##READ DATA FROM CSV AND STORE
+
+```{r}
+healthcare <- read_csv("access-to-health-care_national_zaf.csv")
+water <- read_csv("water_national_zaf.csv")
+toilet <- read_csv("toilet-facilities_national_zaf.csv")
+literacy <- read_csv("literacy_national_zaf.csv")
+anthropometry <- read_csv("anthropometry_national_zaf.csv")
+immunisation <- read_csv("immunization_national_zaf.csv")
+feeding <- read_csv("iycf_national_zaf.csv")
+behavior <- read_csv("hiv-behavior_national_zaf.csv")
+ARI <- read_csv("symptoms-of-acute-respiratory-infection-ari_national_zaf.csv")
+covid <- read_csv("covid-19-prevention_national_zaf.csv")
+maternal <- read_csv("maternal-mortality_national_zaf.csv")
+child <- read_csv("child-mortality-rates_national_zaf.csv")
+quickstats <- read_csv("dhs-quickstats_national_zaf.csv")
+
+dataset_names <- c("anthropometry", "ARI", "behavior", "child", "covid", "feeding", "healthcare", "immunisation", "literacy", "maternal", "quickstats", "toilet", "water")
+
+```
+## VIEW DATA
+
+```{r}
+
+
+```
+
+## DROP THE FIRST ROW OF EACH DATA SET
+
+```{r}
+
+for (name in dataset_names) {
+ 
+  df <- get(name)
+  
+  df <- df[-1, ]
+  
+  assign(name, df)
+}
+```
+
+
+## DROP SOME UNNECESSARY COLUMNS
+
+```{r}
+
+keep_cols <- c("Indicator", "Value", "Precision", "SurveyYear", "IndicatorId", "IndicatorOrder", "IndicatorType", "CharacteristicId", "CharacteristicOrder", "CharacteristicCategory", "CharacteristicLabel", "ByVariableId", "ByVariableLabel", "IsTotal", "IsPreferred", "SurveyYearLabel", "DenominatorWeighted", "DenominatorUnweighted","CILow", "CIHigh", "LevelRank")
+
+for (name in dataset_names) {
+  df <- get(name)
+  df <- df[ , keep_cols]
+  assign(name, df)  
+}
+```
+
+
+## INSPECT UNIQUE INDICATERS 
+
+```{r}
+
+for (name in dataset_names) {
+  cat("Dataset:", name, "\n")
+  
+  df <- get(name)
+  
+  unique_vals <- unique(df$Indicator)
+  cat("Number of unique values in 'Indicator':", length(unique_vals), "\n")
+  print(unique_vals)
+  
+  cat("\n-------------------------\n")
+}
+```
+
+## DETERMINE DUPLICATEs
+
+```{r}
+for (name in dataset_names) {
+  cat("Dataset:", name, "\n")
+  
+
+  df <- get(name)
+  
+  dup_rows <- df[duplicated(df), ]
+  num_dup <- nrow(dup_rows)
+  
+  cat("Number of duplicate rows:", num_dup, "\n")
+  
+  cat("\n-------------------------\n")
+}
+```
+
+
+## DETERMINE MISSING VALUES
+
+```{r}
+for (name in dataset_names) {
+  cat("Dataset:", name, "\n")
+  
+  df <- get(name)
+  
+  na_per_col <- colSums(is.na(df))
+  print(na_per_col)
+  
+  cat("\n-------------------------\n")
+}
+```
+
+## DETERMINE OUTLIERS
+
+```{r}
+
+```
+
+## DETERMINE INVALID VALUES
+
+```{r}
+
+```
+
+
+## VISUALISATIONS
+
+### ANTHHROPOMETRY
+
+#### BMI DISTRIBUTION BY GENDER
+```{r}
+# Load required libraries
+library(dplyr)
+library(ggplot2)
+
+# Use the anthropometry dataset
+df <- anthropometry
+
+# Ensure Indicator is character
+df$Indicator <- as.character(df$Indicator)
+
+# Convert Value to numeric safely
+df$Value <- as.numeric(as.character(df$Value))
+
+# Explicitly list the BMI categories to include
+bmi_categories <- c(
+  "Women with normal BMI (18.5-24.9)",
+  "Women who are thin according to BMI (<18.5)",
+  "Women who are mildly thin according to BMI (17.0-18.4)",
+  "Women who are moderately thin according to BMI (<17.0)",
+  "Women who are overweight according to BMI (25.0-29.9)",
+  "Women who are obese according to BMI (>=30.0)",
+  "Men with normal BMI (18.5-24.9)",
+  "Men who are thin according to BMI (<18.5)",
+  "Men who are mildly thin according to BMI (17.0-18.4)",
+  "Men who are moderately thin according to BMI (<17.0)",
+  "Men who are overweight according to BMI (25.0-29.9)",
+  "Men who are obese according to BMI (>=30.0)"
+)
+
+# Filter dataset to only include these rows
+bmi_data <- df %>%
+  filter(Indicator %in% bmi_categories) %>%
+  mutate(
+    Gender = ifelse(grepl("^Women", Indicator), "Women", "Men"),
+    Category = gsub("Women with |Women who are |Men with |Men who are ", "", Indicator),
+    Category = factor(Category, levels = c(
+      "moderately thin according to BMI (<17.0)",
+      "mildly thin according to BMI (17.0-18.4)",
+      "thin according to BMI (<18.5)",
+      "normal BMI (18.5-24.9)",
+      "overweight according to BMI (25.0-29.9)",
+      "obese according to BMI (>=30.0)"
+    ))
+  )
+
+# Inspect to ensure data is numeric
+print(bmi_data)
+
+# Plot BMI distribution by gender
+ggplot(bmi_data, aes(x = Category, y = Value, fill = Gender)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(aes(label = paste0(round(Value,1), "%")),
+            position = position_dodge(width = 0.8),
+            hjust = -0.1, size = 3.5) +  # Labels slightly outside the bars
+  coord_flip() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.2))) +  # Add 20% extra space
+  scale_fill_manual(values = c("Women" = "#FF9999", "Men" = "#9999FF")) +  # Distinct colors
+  labs(title = "BMI Distribution by Gender",
+       x = "BMI Category",
+       y = "Percentage (%)") +
+  theme_minimal() +
+  theme(plot.title = element_text(size = 14, face = "bold"),
+        axis.text.y = element_text(size = 10))
+```
+
+#### CHILDREN'S ANTHROPOMETRY STATUS
+```{r}
+library(dplyr)
+library(ggplot2)
+
+# Prepare data (same as before)
+df <- anthropometry
+df$Indicator <- as.character(df$Indicator)
+df$Value <- as.numeric(as.character(df$Value))
+
+child_indicators <- c(
+  "Children severely stunted",
+  "Children stunted",
+  "Children severely wasted",
+  "Children wasted",
+  "Children severely underweight",
+  "Children underweight",
+  "Children overweight for their age"
+)
+
+child_data <- df %>%
+  filter(Indicator %in% child_indicators) %>%
+  mutate(
+    Category = case_when(
+      grepl("stunt", Indicator, ignore.case = TRUE) ~ "Stunting",
+      grepl("wast", Indicator, ignore.case = TRUE) ~ "Wasting",
+      grepl("underweight", Indicator, ignore.case = TRUE) ~ "Underweight",
+      grepl("overweight", Indicator, ignore.case = TRUE) ~ "Overweight"
+    ),
+    Severity = case_when(
+      grepl("severely", Indicator, ignore.case = TRUE) ~ "Severe",
+      grepl("overweight", Indicator, ignore.case = TRUE) ~ "Overweight",
+      TRUE ~ "Moderate"
+    ),
+    Category = factor(Category, levels = c("Stunting", "Wasting", "Underweight", "Overweight")),
+    Severity = factor(Severity, levels = c("Severe", "Moderate", "Overweight"))
+  )
+
+# Plot stacked horizontal bar chart with label filtering
+ggplot(child_data, aes(x = Category, y = Value, fill = Severity)) +
+  geom_col(width = 0.7) +
+  geom_text(
+    data = subset(child_data, Value > 2),  # Only label segments >2%
+    aes(label = paste0(round(Value,1), "%")),
+    position = position_stack(vjust = 0.5),
+    size = 3
+  ) +
+  coord_flip() +
+  scale_fill_manual(values = c("Severe" = "#FF6666", "Moderate" = "#FFCC66", "Overweight" = "#66CCFF")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(title = "Children's Nutritional Status by Severity",
+       x = "Nutrition Category",
+       y = "Percentage (%)",
+       fill = "Severity") +
+  theme_minimal() +
+  theme(plot.title = element_text(size = 14, face = "bold"),
+        axis.text.y = element_text(size = 10))
+```
+
+### ARI SYMPTOMS
+
+#### ARI SYMPTOMS AND TREATMENT IN CHILDREN
+```{r}
+
+# Prepare ARI dataset
+df <- ARI  # Replace with your loaded dataset
+df$Indicator <- as.character(df$Indicator)
+df$Value <- as.numeric(as.character(df$Value))
+df$ByVariableLabel <- str_trim(as.character(df$ByVariableLabel))  # remove extra spaces
+
+# Filter to relevant indicators and exclude unweighted/total rows
+ari_data <- df %>%
+  filter(Indicator %in% c(
+    "Children with symptoms of ARI",
+    "Children with ARI for whom advice or treatment was sought",
+    "Children with symptoms of ARI who received antibiotics"
+  ))
+
+# Make Period and Year factors
+ari_data <- ari_data %>%
+  mutate(
+    Period = factor(ByVariableLabel, levels = unique(str_trim(ByVariableLabel))),
+    Year = as.factor(SurveyYear)
+  )
+
+# Function to plot one indicator with vertical bars
+plot_indicator <- function(indicator_name_in_data, custom_title) {
+  plot_data <- ari_data %>% filter(Indicator == indicator_name_in_data)
+  
+  max_val <- max(plot_data$Value, na.rm = TRUE) * 1.3  # 30% extra space above bars
+  
+  ggplot(plot_data, aes(x = Period, y = Value, fill = Year)) +
+    geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+    geom_text(aes(label = paste0(round(Value,1), "%")),
+              position = position_dodge(width = 0.8),
+              vjust = -0.5, size = 3) +
+    labs(
+      title = custom_title,
+      x = "Survey Period",
+      y = "Percentage (%)",
+      fill = "Survey Year"
+    ) +
+    scale_fill_manual(values = c("1998" = "#66CCFF", "2016" = "#FF6666")) +
+    expand_limits(y = max_val) +  # extra space above bars
+    theme_minimal() +
+    theme(
+      plot.title = element_text(size = 14, face = "bold", margin = margin(b = 10)),
+      axis.text.x = element_text(angle = 25, hjust = 1),
+      plot.margin = margin(1, 1, 2, 1, "cm")
+    )
+}
+
+# Generate the three plots with custom titles
+plot_ari <- plot_indicator("Children with symptoms of ARI", "ARI Symptoms")
+plot_treatment <- plot_indicator("Children with ARI for whom advice or treatment was sought", "Advice/Treatment Sought")
+plot_antibiotics <- plot_indicator("Children with symptoms of ARI who received antibiotics", "Received Antibiotics")
+
+# Display plots separately
+plot_ari
+plot_treatment
+plot_antibiotics
+```
+
+### HIV BEHAVIOR
+
+#### SEX BEFORE 15 & 18 YEARS OF AGE
+```{r}
+
+df <- behavior  
+df <- df %>%
+  mutate(
+    Indicator = as.character(Indicator),
+    Value = as.numeric(as.character(Value)),
+    SurveyYear = as.factor(SurveyYear)
+  )
+
+# Filter for age at sexual debut indicators
+age_debut <- df %>%
+  filter(Indicator %in% c(
+    "Sex before the age of 15 [Men]",
+    "Sex before the age of 15 [Women]",
+    "Sex before the age of 18 [Men]",
+    "Sex before the age of 18 [Women]"
+  )) %>%
+  mutate(
+    Sex = ifelse(grepl("\\[Men\\]", Indicator), "Men", "Women"),
+    IndicatorClean = case_when(
+      grepl("15", Indicator) ~ "Sex before age 15",
+      grepl("18", Indicator) ~ "Sex before age 18",
+      TRUE ~ Indicator
+    )
+  )
+
+# Facetted plot by Sex
+ggplot(age_debut, aes(x = IndicatorClean, y = Value, fill = SurveyYear)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(aes(label = paste0(round(Value, 1), "%")),
+            position = position_dodge(width = 0.8),
+            vjust = -0.5, size = 3) +
+  labs(
+    title = "Sex Before 15 & 18 Years of Age",
+    x = "Indicator",
+    y = "Percentage (%)",
+    fill = "Survey Year"
+  ) +
+  scale_fill_manual(values = c("1998" = "#66CCFF", "2016" = "#FF6666")) +
+  facet_wrap(~Sex) +
+  expand_limits(y = max(age_debut$Value, na.rm = TRUE) + 10) +  # extra space for labels
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 16, face = "bold", margin = margin(b = 15)),
+    axis.text.x = element_text(angle = 20, hjust = 1),
+    plot.margin = margin(1, 1, 1, 1, "cm")
+  )
+```
+
+#### CONDOM USAGE AMONG YOUNG PEOPLE 2016
+```{r}
+# Ensure numeric values
+behavior <- behavior %>%
+  mutate(
+    Value = as.numeric(as.character(Value)),
+    SurveyYear = as.factor(SurveyYear)
+  )
+
+# Select only relevant indicators for young people condom use
+young_indicators <- c(
+  "Young women using a condom during premarital sex",
+  "Young men using a condom during premarital sex",
+  "Young women using a condom at last sexual intercourse",
+  "Young men using a condom at last sexual intercourse"
+)
+
+# Filter dataset for 2016 and these indicators
+young_data <- behavior %>%
+  filter(Indicator %in% young_indicators, SurveyYear == "2016") %>%
+  mutate(
+    Gender = ifelse(grepl("Women|women", Indicator), "Women", "Men"),
+    # Clean label for x-axis
+    IndicatorLabel = case_when(
+      grepl("premarital sex", Indicator) ~ "Premarital Sex",
+      grepl("last sexual intercourse", Indicator) ~ "Last Sexual Intercourse"
+    )
+  )
+
+# Stacked bar plot
+ggplot(young_data, aes(x = IndicatorLabel, y = Value, fill = Gender)) +
+  geom_col() +
+  geom_text(aes(label = paste0(round(Value, 1), "%")), 
+            position = position_stack(vjust = 0.5), size = 3) +
+  labs(
+    title = "Condom Usage Among Young People",
+    x = "Type of Sexual Encounter",
+    y = "Percentage (%)",
+    fill = "Gender"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 16, face = "bold", margin = margin(b = 15)),
+    axis.text.x = element_text(angle = 25, hjust = 1),
+    plot.margin = margin(t = 2, r = 1, b = 2, l = 1, unit = "cm")
+  ) +
+  scale_fill_manual(values = c("Men" = "#66CCFF", "Women" = "#FF6666")) +
+  expand_limits(y = max(young_data$Value, na.rm = TRUE) * 1.2)  # extra space at top
+```
+
+### CHILD MORTALITY
+
+#### CHILD MORTALITY RATES
+```{r}
+# Convert Value to numeric
+child$Value <- as.numeric(child$Value)
+
+# Keep only the main child mortality indicators
+child_indicators <- c(
+  "Neonatal mortality rate",
+  "Postneonatal mortality rate",
+  "Infant mortality rate",
+  "Child mortality rate",
+  "Under-five mortality rate"
+)
+
+mortality_5yr <- child %>%
+  filter(Indicator %in% child_indicators) %>%
+  # Keep only one instance per indicator per year (5-year period)
+  group_by(Indicator, SurveyYear) %>%
+  slice(1) %>%
+  ungroup() %>%
+  select(Indicator, Value, SurveyYear)
+
+# Shorten names for plotting
+mortality_5yr <- mortality_5yr %>%
+  mutate(IndicatorShort = case_when(
+    Indicator == "Neonatal mortality rate" ~ "Neonatal",
+    Indicator == "Postneonatal mortality rate" ~ "Postneonatal",
+    Indicator == "Infant mortality rate" ~ "Infant",
+    Indicator == "Child mortality rate" ~ "Child",
+    Indicator == "Under-five mortality rate" ~ "Under-5",
+    TRUE ~ Indicator
+  ))
+
+# Convert SurveyYear to factor
+mortality_5yr$SurveyYear <- as.factor(mortality_5yr$SurveyYear)
+
+# Plot
+ggplot(mortality_5yr, aes(x = IndicatorShort, y = Value, fill = SurveyYear)) +
+  geom_col(position = position_dodge(width = 0.8)) +
+  labs(
+    title = "Child Mortality Rates (5-Year Period)",
+    x = "Indicator",
+    y = "Rate per 1000 live births",
+    fill = "Survey Year"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 12),
+    axis.title = element_text(size = 13),
+    plot.title = element_text(size = 14, face = "bold")
+  )
+```
+
+
+### COVID PREVENTION FACTORS
+
+#### FACTORS INFLUENCING COVID SPREAD
+```{r}
+
+
+# Clean Value column: remove any non-numeric characters (except dot), then convert
+covid <- covid %>%
+  mutate(Value = str_replace_all(Value, "[^0-9\\.]", ""),  # remove anything not 0-9 or dot
+         Value = as.numeric(Value)) %>%
+  filter(!is.na(Value))  # drop rows that still could not convert
+
+# Define indicator categories
+water_indicators <- c(
+  "Population using an improved water source",
+  "Population using water piped into dwelling",
+  "Population using water piped into yard/plot",
+  "Population using a public tap/standpipe"
+)
+
+sanitation_indicators <- c(
+  "Population with improved sanitation facility",
+  "Population with unimproved sanitation facility",
+  "Population using open defecation"
+)
+
+handwashing_indicators <- c(
+  "Population with a basic handwashing facility, with soap and water available",
+  "Population with a limited handwashing facility, lacking soap and/or water"
+)
+
+crowding_indicators <- c(
+  "Mean number of household members",
+  "Households with one room for sleeping"
+)
+
+# Short names for labels
+short_labels <- c(
+  "Population using an improved water source" = "Improved water",
+  "Population using water piped into dwelling" = "Piped dwelling",
+  "Population using water piped into yard/plot" = "Piped yard",
+  "Population using a public tap/standpipe" = "Public tap",
+  "Population with improved sanitation facility" = "Improved sanitation",
+  "Population with unimproved sanitation facility" = "Unimproved sanitation",
+  "Population using open defecation" = "Open defecation",
+  "Population with a basic handwashing facility, with soap and water available" = "Basic handwashing",
+  "Population with a limited handwashing facility, lacking soap and/or water" = "Limited handwashing",
+  "Mean number of household members" = "Household members",
+  "Households with one room for sleeping" = "1 room/household"
+)
+
+# Function to plot each category unstacked with shortened labels
+plot_category_unstacked <- function(indicators, category_name) {
+  df <- covid %>%
+    filter(Indicator %in% indicators) %>%
+    mutate(IndicatorLabel = short_labels[Indicator])  # add short label column
+  
+  if(nrow(df) == 0) {
+    message("No data for category: ", category_name)
+    return(NULL)
+  }
+  
+  ggplot(df, aes(y = fct_reorder(IndicatorLabel, Value), x = Value, fill = factor(SurveyYear))) +
+    geom_col(position = position_dodge(width = 0.8)) +  # side-by-side (unstacked)
+    coord_flip() +  # horizontal for readability
+    labs(
+      x = "Value / Percentage",
+      y = NULL,
+      fill = "Survey Year",
+      title = category_name
+    ) +
+    scale_fill_manual(values = c("1998"="#1f78b4", "2016"="#33a02c")) +
+    theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(face="bold", hjust=0.5),
+      legend.position = "top"
+    )
+}
+
+# Create plots
+water_plot <- plot_category_unstacked(water_indicators, "Water")
+sanitation_plot <- plot_category_unstacked(sanitation_indicators, "Sanitation")
+handwashing_plot <- plot_category_unstacked(handwashing_indicators, "Handwashing")
+crowding_plot <- plot_category_unstacked(crowding_indicators, "Crowding")
+
+# Display plots
+water_plot
+sanitation_plot
+handwashing_plot
+crowding_plot
+```
+
+
+### INFANT FEEDING
+
+#### INFANT FEEDING
+```{r}
+library(tidyverse)
+library(forcats)
+
+# Clean Value column just in case
+feeding <- feeding %>%
+  mutate(Value = as.numeric(Value)) %>%
+  filter(!is.na(Value))
+
+# Define indicators
+median_indicator <- "Median duration of any breastfeeding"
+other_indicators <- c(
+  "Children exclusively breastfed",
+  "Children breastfeeding and consuming plain water only",
+  "Children breastfeeding and consuming complementary foods",
+  "Children using a bottle with a nipple"
+)
+
+# Short labels for readability
+label_map <- c(
+  "Children exclusively breastfed" = "Exclusive Breastfed",
+  "Children breastfeeding and consuming plain water only" = "Breastfed + water",
+  "Children breastfeeding and consuming complementary foods" = "Breastfed + foods",
+  "Children using a bottle with a nipple" = "Bottle feeding",
+  "Median duration of any breastfeeding" = "Median duration (months)"
+)
+
+# ------------------------
+#  Median duration plot
+median_df <- feeding %>%
+  filter(Indicator == median_indicator)
+
+ggplot(median_df, aes(x = factor(SurveyYear), y = Value, fill = factor(SurveyYear))) +
+  geom_col(width = 0.5) +
+  geom_text(aes(label = Value), vjust = -0.5) +
+  scale_fill_manual(values = c("1998"="#1f78b4", "2016"="#33a02c")) +
+  labs(
+    x = "Survey Year",
+    y = "Months",
+    fill = "Survey Year",
+    title = "Median Duration of Breastfeeding"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face="bold", hjust=0.5),
+    legend.position = "none"
+  )
+
+# ------------------------
+#  Other indicators plot
+other_df <- feeding %>%
+  filter(Indicator %in% other_indicators) %>%
+  mutate(IndicatorShort = label_map[Indicator])
+
+ggplot(other_df, aes(y = fct_reorder(IndicatorShort, Value), x = Value, fill = factor(SurveyYear))) +
+  geom_col(position = position_dodge(width = 0.8)) +
+  geom_text(aes(label = paste0(Value, "%")), 
+            position = position_dodge(width = 0.8), 
+            hjust = -0.1, size = 3) +
+  scale_fill_manual(values = c("1998"="#1f78b4", "2016"="#33a02c")) +
+  labs(
+    x = "Percentage",
+    y = NULL,
+    fill = "Survey Year",
+    title = "Infant Feeding Indicators"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face="bold", hjust=0.5),
+    legend.position = "top"
+  ) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.1)))  # add extra space for labels
+```
+
+
+### HEALTHCARE ACCESS
+
+#### BIRTH CARE PROVIDERS
+```{r}
+library(tidyverse)
+
+# Filter dataset for relevant survey years
+healthcare_filtered <- healthcare %>%
+  filter(SurveyYear %in% c("1998", "2016"))
+
+# Convert Value column to numeric
+healthcare_filtered$Value <- as.numeric(as.character(healthcare_filtered$Value))
+
+# 1 Antenatal care providers over time (excluding totals)
+antenatal_data <- healthcare_filtered %>%
+  filter(str_detect(Indicator, "Antenatal care provider")) %>%
+  filter(!str_detect(Indicator, "Total"))
+
+ggplot(antenatal_data, aes(x = Indicator, y = Value, fill = SurveyYear)) +
+  geom_col(position = "dodge") +
+  coord_flip() +
+  labs(title = "Antenatal Care Providers", y = "Value", x = "Provider Type") +
+  theme_minimal()
+
+# 2 Place of delivery (excluding totals)
+place_delivery_data <- healthcare_filtered %>%
+  filter(str_detect(Indicator, "Place of delivery")) %>%
+  filter(!str_detect(Indicator, "Total"))
+
+ggplot(place_delivery_data, aes(x = Indicator, y = Value, fill = SurveyYear)) +
+  geom_col(position = "dodge") +
+  coord_flip() +
+  labs(title = "Place of Delivery", y = "Value", x = "Delivery Place") +
+  theme_minimal()
+
+# 3 Assistance during delivery (excluding totals)
+assistance_data <- healthcare_filtered %>%
+  filter(str_detect(Indicator, "Assistance during delivery")) %>%
+  filter(!str_detect(Indicator, "Total"))
+
+ggplot(assistance_data, aes(x = Indicator, y = Value, fill = SurveyYear)) +
+  geom_col(position = "dodge") +
+  coord_flip() +
+  labs(title = "Assistance During Delivery", y = "Value", x = "Assistance Type") +
+  theme_minimal()
+```
+
+
+### IMMUNISATION
+
+#### FULLY VACINATED VERSUS NO VACCINATION RECEIVED
+```{r}
+ 
+library(dplyr)
+library(ggplot2)
+library(stringr)
+
+# Step 1: Clean text columns
+immunisation <- immunisation %>%
+  mutate(
+    Indicator = str_trim(Indicator),
+    CharacteristicLabel = str_trim(as.character(CharacteristicLabel)),
+    ByVariableLabel = str_trim(as.character(ByVariableLabel)),
+    Value = as.numeric(Value),
+    SurveyYear = as.factor(SurveyYear)
+  )
+
+# Step 2: Filter for age 12-23 months
+immun_clean <- immunisation %>%
+  filter((CharacteristicLabel == "12-23" | ByVariableLabel == "12-23") &
+         Indicator %in% c("Fully vaccinated (8 basic antigens)", "Received no vaccinations"))
+
+# Step 3: Make sure there are rows
+if(nrow(immun_clean) == 0) {
+  stop("No rows matched the filter. Check 'CharacteristicLabel' and 'ByVariableLabel'.")
+}
+
+# Step 4: Plot with percentage labels
+ggplot(immun_clean, aes(x = Indicator, y = Value, fill = SurveyYear)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +
+  geom_text(aes(label = paste0(Value, "%")), 
+            position = position_dodge(width = 0.8), 
+            vjust = -0.5, size = 3.5) +
+  labs(
+    x = "Vaccination Status",
+    y = "Percentage (%)",
+    fill = "Survey Year",
+    title = "Vaccination Coverage for Children 12-23 Months"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+```
+
+
+### LITERACY
+
+#### LITERACY AND EDUCATION BY GENDER
+```{r}
+# --- Prepare data ---
+literacy <- literacy %>%
+  mutate(
+    Indicator = str_trim(as.character(Indicator)),
+    Value = as.numeric(Value)
+  )
+
+# --- 1) Bar chart: Secondary or higher education ---
+edu_data <- literacy %>%
+  filter(Indicator %in% c("Women with secondary or higher education",
+                          "Men with secondary or higher education")) %>%
+  mutate(Gender = ifelse(grepl("^Women", Indicator), "Women", "Men"))
+
+ymax_edu <- max(edu_data$Value, na.rm = TRUE)
+
+p1 <- ggplot(edu_data, aes(x = Gender, y = Value, fill = Gender)) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = paste0(round(Value, 1), "%")),
+            vjust = -0.35, size = 5) +
+  scale_fill_manual(values = c("Women" = "#e41a1c", "Men" = "#377eb8")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0)),
+                     limits = c(0, ymax_edu * 1.2)) +
+  coord_cartesian(clip = "off") +
+  labs(title = "Secondary or higher education (2016)", x = NULL, y = "Percentage") +
+  theme_minimal(base_size = 13) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold", size = 14),
+    axis.text = element_text(size = 12),
+    plot.margin = margin(t = 30, r = 10, b = 10, l = 10, unit = "pt")
+  )
+
+# --- 2) Pie charts: Literacy categories by gender ---
+# Women categories
+women_cats <- literacy %>%
+  filter(Indicator %in% c("Women who can read a whole sentence",
+                          "Women who can read part of a sentence",
+                          "Women who cannot read at all"
+                          )) %>%
+  mutate(Category = str_remove(Indicator, "^Women "))
+
+p2_women <- ggplot(women_cats, aes(x = "", y = Value, fill = Category)) +
+  geom_col(width = 1, color = "white") +
+  coord_polar(theta = "y") +
+  geom_text(aes(label = paste0(round(Value, 1), "%")),
+            position = position_stack(vjust = 0.5), size = 4) +
+  labs(title = "Women's Literacy Categories (2016)") +
+  theme_void(base_size = 13) +
+  theme(plot.title = element_text(face = "bold", size = 14))
+
+# Men categories
+men_cats <- literacy %>%
+  filter(Indicator %in% c("Men who can read a whole sentence",
+                          "Men who can read part of a sentence",
+                          "Men who cannot read at all"
+                          )) %>%
+  mutate(Category = str_remove(Indicator, "^Men "))
+
+p2_men <- ggplot(men_cats, aes(x = "", y = Value, fill = Category)) +
+  geom_col(width = 1, color = "white") +
+  coord_polar(theta = "y") +
+  geom_text(aes(label = paste0(round(Value, 1), "%")),
+            position = position_stack(vjust = 0.5), size = 4) +
+  labs(title = "Men's Literacy Categories (2016)") +
+  theme_void(base_size = 13) +
+  theme(plot.title = element_text(face = "bold", size = 14))
+
+# --- 3) Bar chart: Overall literacy ---
+overall_data <- literacy %>%
+  filter(Indicator %in% c("Women who are literate", "Men who are literate")) %>%
+  mutate(Gender = ifelse(grepl("^Women", Indicator), "Women", "Men"))
+
+ymax_overall <- max(overall_data$Value, na.rm = TRUE)
+
+p3 <- ggplot(overall_data, aes(x = Gender, y = Value, fill = Gender)) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = paste0(round(Value,1), "%")),
+            vjust = -0.35, size = 5) +
+  scale_fill_manual(values = c("Women" = "#e41a1c", "Men" = "#377eb8")) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0)),
+                     limits = c(0, ymax_overall * 1.2)) +
+  coord_cartesian(clip = "off") +
+  labs(title = "Overall literacy (2016)", x = NULL, y = "Percentage") +
+  theme_minimal(base_size = 13) +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(face = "bold", size = 14),
+    axis.text = element_text(size = 12),
+    plot.margin = margin(t = 30, r = 10, b = 10, l = 10, unit = "pt")
+  )
+
+# --- Display ---
+print(p1)         # Secondary education bar
+print(p2_women) 
+print(p2_men)
+print(p3)         # Overall literacy bar
+```
+
+
+
+### MATERNAL MORTALITY
+
+#### MATERNAL MORTALITY RATE, RATIO & RISK
+```{r}
+# Make sure Value is numeric
+maternal <- maternal %>%
+  mutate(Value = as.numeric(Value))
+
+# ---------------------------
+# 1. Pregnancy-related mortality ratio (PRMR) with CI
+# ---------------------------
+prmr <- maternal %>%
+  filter(Indicator %in% c(
+    "Pregnancy-related mortality ratio",
+    "Pregnancy-related mortality ratio CI lower bound (PRMR-2SE)",
+    "Pregnancy-related mortality ratio CI upper bound (PRMR+2SE)"
+  )) %>%
+  select(Indicator, Value, SurveyYear) %>%
+  tidyr::pivot_wider(
+    names_from = Indicator,
+    values_from = Value
+  ) %>%
+  rename(
+    PRMR = `Pregnancy-related mortality ratio`,
+    CI_low = `Pregnancy-related mortality ratio CI lower bound (PRMR-2SE)`,
+    CI_high = `Pregnancy-related mortality ratio CI upper bound (PRMR+2SE)`
+  )
+
+ggplot(prmr, aes(x = factor(SurveyYear), y = PRMR)) +
+  geom_col(fill = "steelblue") +
+  geom_errorbar(aes(ymin = CI_low, ymax = CI_high), width = 0.2, color = "black") +
+  geom_text(aes(label = PRMR), vjust = -0.5) +
+  labs(
+    title = "Pregnancy-related Mortality Ratio (PRMR)",
+    x = "Survey Year",
+    y = "PRMR (per 100,000 live births)"
+  ) +
+  coord_cartesian(clip = "off") +
+  expand_limits(y = max(prmr$CI_high) * 1.15) +
+  theme_minimal()
+
+# ---------------------------
+# 2. Pregnancy-related mortality rate
+# ---------------------------
+mort_rate <- maternal %>%
+  filter(Indicator == "Pregnancy-related mortality rate")
+
+ggplot(mort_rate, aes(x = factor(SurveyYear), y = Value)) +
+  geom_col(fill = "darkorange") +
+  geom_text(aes(label = Value), vjust = -0.5) +
+  labs(
+    title = "Pregnancy-related Mortality Rate",
+    x = "Survey Year",
+    y = "Mortality Rate (per 1000 women-years)"
+  ) +
+  coord_cartesian(clip = "off") +
+  expand_limits(y = max(mort_rate$Value) * 1.15) +
+  theme_minimal()
+
+# ---------------------------
+# 3. Lifetime risk of pregnancy-related death
+# ---------------------------
+lifetime_risk <- maternal %>%
+  filter(Indicator == "Lifetime risk of pregnancy-related death")
+
+ggplot(lifetime_risk, aes(x = factor(SurveyYear), y = Value)) +
+  geom_col(fill = "seagreen") +
+  geom_text(aes(label = Value), vjust = -0.5) +
+  labs(
+    title = "Lifetime Risk of Pregnancy-related Death",
+    x = "Survey Year",
+    y = "Risk (proportion of women)"
+  ) +
+  coord_cartesian(clip = "off") +
+  expand_limits(y = max(lifetime_risk$Value) * 1.15) +
+  theme_minimal()
+```
+
+
+### QUICKSTATS
+
+####
+```{r}
+
+# Ensure Value is numeric
+quickstats$Value <- as.numeric(quickstats$Value)
+
+# ----- HIV Prevalence by Gender -----
+hiv_data <- quickstats %>%
+  filter(IndicatorId %in% c("HA_HIVP_W_HIV", "HA_HIVP_M_HIV")) %>%
+  mutate(
+    Gender = recode(IndicatorId,
+                    "HA_HIVP_W_HIV" = "Women",
+                    "HA_HIVP_M_HIV" = "Men")
+  )
+
+ggplot(hiv_data, aes(x = Gender, y = Value, fill = Gender)) +
+  geom_col(width = 0.5) +
+  geom_text(aes(label = paste0(Value, "%")), vjust = -0.5, size = 5) +
+  labs(
+    title = "HIV Prevalence by Gender",
+    x = "Gender",
+    y = "Percentage"
+  ) +
+  theme_minimal(base_size = 14) +
+  theme(legend.position = "none") +
+  coord_cartesian(clip = "off") +  # allow labels to appear outside plot area
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) # add 10% extra space on top
+
+# ----- Women’s Education vs Household Electricity Access -----
+edu_house <- quickstats %>%
+  filter(Indicator %in% c(
+    "Women with secondary or higher education",
+    "Households with electricity"
+  )) %>%
+  mutate(Value = as.numeric(Value))
+
+ggplot(edu_house, aes(x = Indicator, y = Value, fill = factor(SurveyYear))) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6) +
+  geom_text(aes(label = paste0(Value, "%")), 
+            position = position_dodge(width = 0.7), vjust = -0.3, size = 3) +
+  labs(
+    title = "Women’s Education vs Household Electricity Access by Year",
+    x = "",
+    y = "Percentage",
+    fill = "Year"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1)) +
+  coord_cartesian(clip = "off") +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1)))
+
+```
+
+
+###TOILET FACILITIES
+
+####
+```{r}
+library(dplyr)
+library(ggplot2)
+
+# Ensure numeric
+toilet$Value <- as.numeric(toilet$Value)
+
+# --- 1. Households: Improved vs Unimproved ---
+house_improved <- toilet %>%
+  filter(IndicatorId %in% c("WS_TLET_H_IMP", "WS_TLET_H_NIM")) %>%
+  mutate(Indicator = recode(IndicatorId,
+                            "WS_TLET_H_IMP" = "Improved",
+                            "WS_TLET_H_NIM" = "Unimproved"))
+
+ggplot(house_improved, aes(x = factor(SurveyYear), y = Value, fill = Indicator)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6) +
+  geom_text(aes(label = paste0(Value, "%")),
+            position = position_dodge(width = 0.7), vjust = -0.5, size = 4) +
+  expand_limits(y = max(house_improved$Value) + 10) +   # <-- prevents cutoff
+  labs(
+    title = "Households with Improved vs Unimproved Sanitation Facilities",
+    x = "Survey Year", y = "Percentage", fill = "Facility Type"
+  ) +
+  theme_minimal(base_size = 13)
+
+# --- 2. Population: Flush Toilet Connections ---
+pop_flush <- toilet %>%
+  filter(IndicatorId %in% c("WS_TLET_P_FSW", "WS_TLET_P_FSP", "WS_TLET_P_FPT", "WS_TLET_P_NFL")) %>%
+  mutate(Indicator = recode(IndicatorId,
+                            "WS_TLET_P_FSW" = "Flush to sewer",
+                            "WS_TLET_P_FSP" = "Flush to septic tank",
+                            "WS_TLET_P_FPT" = "Flush to pit latrine",
+                            "WS_TLET_P_NFL" = "Flush to elsewhere"))
+
+ggplot(pop_flush, aes(x = factor(SurveyYear), y = Value, fill = Indicator)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6) +
+  geom_text(aes(label = paste0(Value, "%")),
+            position = position_dodge(width = 0.7), vjust = -0.5, size = 4) +
+  expand_limits(y = max(pop_flush$Value) + 10) +   # <-- prevents cutoff
+  labs(
+    title = "Population by Flush Toilet Connection Type",
+    x = "Survey Year", y = "Percentage", fill = "Connection Type"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+### WATER ACCESS
+
+####
+```{r}
+# Make sure values are numeric
+water$Value <- suppressWarnings(as.numeric(water$Value))
+
+# ---- HOUSEHOLDS ----
+house_water <- water %>%
+  filter(grepl("Households with water on the premises|Households with water 30 minutes or less away round trip|Households with water more than 30 minutes away round trip|Household with unknown or missing information on round trip time to water",
+               Indicator)) %>%
+  mutate(ShortIndicator = case_when(
+    Indicator == "Households with water on the premises" ~ "On premises",
+    Indicator == "Households with water 30 minutes or less away round trip" ~ "<=30 min",
+    Indicator == "Households with water more than 30 minutes away round trip" ~ ">30 min",
+    Indicator == "Household with unknown or missing information on round trip time to water" ~ "Unknown/missing",
+    TRUE ~ Indicator
+  ))
+
+p1 <- ggplot(house_water, aes(x = factor(SurveyYear), y = Value, fill = ShortIndicator)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(aes(label = paste0(Value, "%")),
+            position = position_dodge(width = 0.8),
+            vjust = -0.3, size = 3) +
+  labs(
+    title = "Household Water Access by Round Trip Time",
+    x = "Survey Year",
+    y = "Percentage",
+    fill = "Access Type"
+  ) +
+  theme_minimal(base_size = 13) +
+  expand_limits(y = max(house_water$Value, na.rm = TRUE) + 10)
+
+
+# ---- POPULATION ----
+pop_water <- water %>%
+  filter(grepl("Population with water on the premises|Population with water 30 minutes or less away round trip|Population with water more than 30 minutes away round trip|Population with unknown or missing information on round trip time to water",
+               Indicator)) %>%
+  mutate(ShortIndicator = case_when(
+    Indicator == "Population with water on the premises" ~ "On premises",
+    Indicator == "Population with water 30 minutes or less away round trip" ~ "<=30 min",
+    Indicator == "Population with water more than 30 minutes away round trip" ~ ">30 min",
+    Indicator == "Population with unknown or missing information on round trip time to water" ~ "Unknown/missing",
+    TRUE ~ Indicator
+  ))
+
+p2 <- ggplot(pop_water, aes(x = factor(SurveyYear), y = Value, fill = ShortIndicator)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(aes(label = paste0(Value, "%")),
+            position = position_dodge(width = 0.8),
+            vjust = -0.3, size = 3) +
+  labs(
+    title = "Population Water Access by Round Trip Time",
+    x = "Survey Year",
+    y = "Percentage",
+    fill = "Access Type"
+  ) +
+  theme_minimal(base_size = 13) +
+  expand_limits(y = max(pop_water$Value, na.rm = TRUE) + 10)
+
+
+# Print plots
+p1
+p2
+
+```
+
+

@@ -1,0 +1,339 @@
+---
+title: "BIN381_M2_GroupC"
+author: "MD de Klerk"
+date: "2025-09-16"
+output:
+  html_document: default
+  word_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#LIBRARIES
+
+```{r}
+
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+library(mice)
+library(stringr)
+library(caret)
+```
+#READ DATA
+
+```{r}
+healthcare <- read_csv("access-to-health-care_national_zaf.csv")
+water <- read_csv("water_national_zaf.csv")
+toilet <- read_csv("toilet-facilities_national_zaf.csv")
+literacy <- read_csv("literacy_national_zaf.csv")
+anthropometry <- read_csv("anthropometry_national_zaf.csv")
+immunisation <- read_csv("immunization_national_zaf.csv")
+feeding <- read_csv("iycf_national_zaf.csv")
+behavior <- read_csv("hiv-behavior_national_zaf.csv")
+ARI <- read_csv("symptoms-of-acute-respiratory-infection-ari_national_zaf.csv")
+covid <- read_csv("covid-19-prevention_national_zaf.csv")
+maternal <- read_csv("maternal-mortality_national_zaf.csv")
+child <- read_csv("child-mortality-rates_national_zaf.csv")
+quickstats <- read_csv("dhs-quickstats_national_zaf.csv")
+
+dataset_names <- c("anthropometry", "ARI", "behavior", "child", "covid", "feeding", "healthcare", "immunisation", "literacy", "maternal", "quickstats", "toilet", "water")
+```
+
+#DROP UNNECESSARY COLUMNS
+
+```{r}
+
+dataset_names <- c("anthropometry", "ARI", "behavior", "child", "covid",
+                   "feeding", "healthcare", "immunisation", "literacy",
+                   "maternal", "quickstats", "toilet", "water")
+
+
+keep_cols <- c("Indicator", "Value", "SurveyYear",
+               "IndicatorType", "ByVariableLabel", "RegionId",
+               "DenominatorWeighted", "DenominatorUnweighted")
+
+
+for (name in dataset_names) {
+  df <- get(name)  
+  df <- df[, keep_cols, drop = FALSE]  
+  assign(name, df) 
+}
+```
+
+
+
+#CHECK FOR MISSING VALUES
+
+```{r}
+for (name in dataset_names) {
+  df <- get(name)  
+  cat("Missing values in dataset:", name, "\n")
+  print(colSums(is.na(df)))  
+  cat("\n")  
+}
+```
+
+#DROP FIRST ROW
+
+```{r}
+for (name in dataset_names) {
+  df <- get(name)          
+  df <- df[-1, ]           
+  assign(name, df)         
+}
+```
+
+#DROP COLUMN WITH NO VALUES
+
+```{r}
+for (name in dataset_names) {
+  df <- get(name)
+  
+  df <- df[, !(colnames(df) %in% "RegionId")]
+  
+  assign(name, df)
+}
+```
+
+
+#DROP COLUMNS THAT CANNOT BE IMPUTED
+
+```{r}
+drop_cols <- c("DenominatorWeighted", "DenominatorUnweighted")
+
+
+for (name in dataset_names) {
+  df <- get(name)
+  
+  df <- df[, !(colnames(df) %in% drop_cols)]
+  
+ 
+  assign(name, df)
+}
+
+```
+
+
+#FILL REMAINING MISSING VALUES
+
+```{r}
+for (name in dataset_names) {
+  df <- get(name)  
+  
+  df$ByVariableLabel[is.na(df$ByVariableLabel)] <- "not applicable"
+  
+  assign(name, df)  
+}
+```
+
+#RECHECK FOR MISSING VALUES
+
+```{r}
+for (name in dataset_names) {
+  df <- get(name)  
+  cat("Missing values in dataset:", name, "\n")
+  print(colSums(is.na(df)))  
+  cat("\n")  
+}
+```
+
+#CHECK FOR AND REMOVE DUPLICATES
+
+```{r}
+for (name in dataset_names) {
+  df <- get(name)  
+  
+ 
+  df_unique <- df[!duplicated(df), ]
+  
+  cat("Dataset:", name, "- Original rows:", nrow(df), 
+      "- After removing duplicates:", nrow(df_unique), "\n")
+  
+ 
+  assign(name, df_unique)
+}
+```
+
+# BOXPLOTS FOR OUTLIER ANALYSIS
+
+```{r}
+library(ggplot2)
+library(dplyr)
+
+all_data <- data.frame()
+
+for (name in dataset_names) {
+  df <- get(name)
+  
+  
+  df$Value <- as.numeric(as.character(df$Value))
+  
+  df$Dataset <- name
+  
+ 
+  df_subset <- df %>% select(Dataset, Value)
+  
+  all_data <- rbind(all_data, df_subset)  
+  assign(name, df)  
+}
+
+ggplot(all_data, aes(y = Value, fill = Dataset)) +
+  geom_boxplot(outlier.colour = "red", width = 0.5) +
+  facet_wrap(~ Dataset, scales = "free", ncol = 5) +   
+  labs(title = "Boxplots of Value Across All Datasets") +
+  theme_minimal() +
+  theme(
+    legend.position = "none",         
+    axis.text.y = element_blank(),     
+    axis.ticks.y = element_blank(),    
+    axis.title.y = element_blank(),    
+    strip.text = element_text(size = 12, face = "bold"),  
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5)
+  )
+ 
+```
+
+# IQR RULE 
+
+```{r}
+for (name in dataset_names) {
+  df <- get(name)  
+  
+  cat("Outlier analysis for dataset:", name, "\n")
+  
+ 
+  for (col in names(df)) {
+    if (is.numeric(df[[col]])) {
+      Q1 <- quantile(df[[col]], 0.25, na.rm = TRUE)
+      Q3 <- quantile(df[[col]], 0.75, na.rm = TRUE)
+      IQR_val <- Q3 - Q1
+      
+      lower_bound <- Q1 - 1.5 * IQR_val
+      upper_bound <- Q3 + 1.5 * IQR_val
+      
+      outliers <- sum(df[[col]] < lower_bound | df[[col]] > upper_bound, na.rm = TRUE)
+      
+      cat("  Column:", col, "- Outliers:", outliers, "\n")
+    }
+  }
+  cat("\n")  
+}
+```
+
+
+
+#CHECK FOR INVALID VALUES
+
+```{r}
+get_negative_rows <- function(df, dataset_name) {
+  numeric_cols <- sapply(df, is.numeric)
+  num_df <- df[, numeric_cols, drop = FALSE]
+  
+ 
+  neg_rows <- df[rowSums(num_df < 0, na.rm = TRUE) > 0, ]
+  
+  if (nrow(neg_rows) > 0) {
+    neg_rows$Dataset <- dataset_name  
+    return(neg_rows)
+  } else {
+    return(NULL)
+  }
+}
+
+
+negative_rows_all <- data.frame()
+
+for (name in dataset_names) {
+  df <- get(name)
+  neg_rows <- get_negative_rows(df, name)
+  
+  if (!is.null(neg_rows)) {
+    negative_rows_all <- rbind(negative_rows_all, neg_rows)
+  }
+}
+
+
+if (nrow(negative_rows_all) == 0) {
+  print("No negative values found in any numeric columns.")
+} else {
+  print(negative_rows_all)
+}
+```
+
+#DROP ROWS WITH NEGATIVE VALUES
+
+```{r}
+
+drop_negative_rows <- function(df) {
+  numeric_cols <- sapply(df, is.numeric)
+  num_df <- df[, numeric_cols, drop = FALSE]
+  
+
+  clean_df <- df[rowSums(num_df < 0, na.rm = TRUE) == 0, ]
+  return(clean_df)
+}
+
+
+for (name in dataset_names) {
+  df <- get(name)
+  df_clean <- drop_negative_rows(df)
+  assign(name, df_clean, envir = .GlobalEnv)
+}
+
+
+```
+
+#COMBINE DATASETS INTO ONE
+
+```{r}
+
+HDPSAdata <- data.frame()
+
+
+for (name in dataset_names) {
+  df <- get(name)
+  df$Dataset <- name   # add dataset column
+  HDPSAdata <- bind_rows(HDPSAdata, df)
+}
+```
+
+#SCALE NUMERICAL VARIABLES
+
+```{r}
+
+HDPSAdata$Value <- as.numeric(HDPSAdata$Value)
+
+
+HDPSAdata$Value <- scale(HDPSAdata$Value)
+
+
+```
+
+#ENCODE CATEGORICAL VARIABLES
+
+```{r}
+
+HDPSAdata[c("Indicator", "IndicatorType", "SurveyYear", "ByVariableLabel", "Dataset")] <- 
+  lapply(HDPSAdata[c("Indicator", "IndicatorType", "SurveyYear", "ByVariableLabel", "Dataset")], factor)
+
+
+dummies <- dummyVars(~ ., data = HDPSAdata)
+HDPSAdata <- data.frame(predict(dummies, newdata = HDPSAdata))
+
+
+```
+
+#SPLIT INTO TEST & TRAIN SETS
+
+```{r}
+set.seed(123)
+
+train_index <- createDataPartition(HDPSAdata$Value, p = 0.7, list = FALSE)
+
+train <- HDPSAdata[train_index, ]
+test  <- HDPSAdata[-train_index, ]
+```
+

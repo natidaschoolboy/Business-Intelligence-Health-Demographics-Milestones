@@ -1,0 +1,535 @@
+---
+title: "BIN381_M3_GroupC"
+author: "MD de Klerk"
+date: "2025-09-22"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#LIBRARIES
+
+```{r}
+library(tidyverse)
+```
+
+#LOAD HDPSADATA CSV FILE
+
+```{r}
+HDPSAdata <- read_csv("HDPSAdata.csv")
+```
+
+#HIERARCHICAL CLUSTERING ATTEMPT 1
+
+```{r}
+# 1. Load required packages
+library(dplyr)
+library(tidyr)
+library(cluster)
+library(pheatmap)
+library(RColorBrewer)
+
+
+# 2. Use dataset loaded as HDPSAdata
+
+df <- HDPSAdata
+
+
+# 3. Convert Value to numeric and filter valid rows
+
+df$Value <- as.numeric(df$Value)
+df <- df %>% filter(!is.na(Value) & !is.infinite(Value))
+
+
+# 4. Keep only indicator values where IndicatorType == 'I'
+#
+df_filtered <- df %>% filter(IndicatorType == "I")
+
+
+# 5. Create fully unique indicator IDs for columns
+
+df_filtered <- df_filtered %>%
+  mutate(Indicator_unique = paste0(Indicator, "_", SurveyYear, "_", ByVariableLabel),
+         Indicator_unique = make.unique(Indicator_unique))
+
+
+# 6. Pivot data to wide format and remove all 0 columns
+
+dataset_wide <- df_filtered %>%
+  group_by(Dataset, Indicator_unique) %>%
+  summarise(Value = mean(Value, na.rm = TRUE), .groups = "drop") %>%
+  pivot_wider(names_from = Indicator_unique, values_from = Value, values_fill = 0)
+
+
+dataset_wide_clean <- dataset_wide %>% select(Dataset, where(~any(. != 0)))
+
+
+# 7. Make dataset names unique for rows
+
+dataset_wide_clean <- dataset_wide_clean %>%
+  mutate(Dataset_unique = make.unique(Dataset))
+
+
+# 8. Prepare numeric matrix and scale
+
+dataset_matrix <- dataset_wide_clean %>%
+  column_to_rownames(var = "Dataset_unique") %>%
+  select(where(is.numeric)) %>%
+  as.matrix()
+
+dataset_matrix_scaled <- scale(dataset_matrix)
+
+
+# 9. Compute Euclidean distance and hierarchical clustering
+
+dist_matrix <- dist(dataset_matrix_scaled, method = "euclidean")
+hc <- hclust(dist_matrix, method = "ward.D2")
+
+
+# 10. Find optimal number of clusters using silhouette
+
+sil_width <- numeric(10)
+for(k in 2:10){  
+  cluster_k <- cutree(hc, k = k)
+  sil <- silhouette(cluster_k, dist_matrix)
+  sil_width[k] <- mean(sil[, 3])
+}
+plot(2:10, sil_width[2:10], type = "b", xlab = "Number of clusters", ylab = "Average silhouette width",
+     main = "Silhouette Method for Optimal Clusters")
+optimal_k <- which.max(sil_width)
+cat("Optimal number of clusters:", optimal_k, "\n")
+
+
+# 11. Assign clusters using optimal k
+
+clusters <- cutree(hc, k = optimal_k)
+dataset_clusters <- data.frame(Dataset = rownames(dataset_matrix), Cluster = clusters)
+print(dataset_clusters)
+
+
+# 12. Row annotation for heatmap
+
+row_annotation <- data.frame(Cluster = factor(clusters))
+rownames(row_annotation) <- rownames(dataset_matrix)
+
+
+# 13. Column annotation grouping indicators by dataset
+
+col_annotation <- df_filtered %>%
+  select(Dataset, Indicator_unique) %>%
+  distinct() %>%
+  column_to_rownames("Indicator_unique")
+
+ordered_cols <- rownames(col_annotation[order(col_annotation$Dataset), , drop = FALSE])
+ordered_cols <- ordered_cols[ordered_cols %in% colnames(dataset_matrix_scaled)]
+dataset_matrix_scaled_ordered <- dataset_matrix_scaled[, ordered_cols, drop = FALSE]
+col_annotation_ordered <- col_annotation[ordered_cols, , drop = FALSE]
+col_annotation_ordered$Dataset <- col_annotation_ordered$Dataset
+col_annotation_ordered <- as.data.frame(col_annotation_ordered)
+rownames(col_annotation_ordered) <- ordered_cols
+
+
+# 14. Define colors
+
+n_row_clusters <- length(unique(clusters))
+row_colors <- setNames(brewer.pal(n = max(3, n_row_clusters), name = "Set1")[1:n_row_clusters],
+                       unique(clusters))
+col_datasets <- unique(col_annotation_ordered$Dataset)
+col_colors <- setNames(brewer.pal(n = max(3, length(col_datasets)), name = "Paired")[1:length(col_datasets)],
+                       col_datasets)
+annotation_colors <- list(
+  Cluster = row_colors,
+  Dataset = col_colors
+)
+
+
+# 15. Plot heatmap  of Euclidean distance
+
+pheatmap(dataset_matrix_scaled_ordered,
+         annotation_row = row_annotation,
+         annotation_col = col_annotation_ordered,
+         annotation_colors = annotation_colors,
+         cluster_rows = TRUE,
+         cluster_cols = FALSE,  
+         clustering_distance_rows = dist_matrix,  #
+         clustering_method = "ward.D2",
+         main = "Heatmap of Datasets by Cluster (Indicators Grouped by Dataset)",
+         show_rownames = TRUE,
+         show_colnames = FALSE)
+
+
+```
+
+#HIERARCHICAL CLUSTERING ATTEMPT 2
+
+```{r}
+
+
+# 1. Load packages
+
+library(dplyr)
+library(tidyr)
+library(cluster)
+library(pheatmap)
+library(RColorBrewer)
+
+
+# 2. Use dataset loaded as HDPSAdata
+
+df <- HDPSAdata
+
+ 
+# 3. Convert Value to numeric and filter invalid values
+
+df$Value <- as.numeric(df$Value)
+df <- df %>% filter(!is.na(Value) & !is.infinite(Value))
+
+
+# 4. Keep only indicator values (IndicatorType == 'I')
+
+df_filtered <- df %>% filter(IndicatorType == "I")
+
+
+# 5. Create unique indicator IDs
+
+df_filtered <- df_filtered %>%
+  mutate(Indicator_unique = paste0(Indicator, "_", SurveyYear, "_", ByVariableLabel),
+         Indicator_unique = make.unique(Indicator_unique))
+
+
+# 6. Identify indicator types, normalize and scale by type
+
+df_filtered <- df_filtered %>%
+  mutate(IndicatorTypeSimple = case_when(
+    grepl("Number|Count", Indicator, ignore.case = TRUE) ~ "count",
+    TRUE ~ "percent"
+  ))
+
+
+df_scaled <- df_filtered %>%
+  group_by(IndicatorTypeSimple) %>%
+  mutate(Value_scaled = scale(Value)) %>%
+  ungroup()
+
+
+# 7. Pivot to wide format and make row names unique
+
+dataset_wide <- df_scaled %>%
+  group_by(Dataset, Indicator_unique) %>%
+  summarise(Value_scaled = mean(Value_scaled, na.rm = TRUE), .groups = "drop") %>%
+  pivot_wider(names_from = Indicator_unique, values_from = Value_scaled, values_fill = NA)
+
+
+dataset_wide <- dataset_wide %>% mutate(Dataset_unique = make.unique(Dataset))
+
+
+# 8. Prepare matrix for clustering by removing constant columns and NA
+
+dataset_matrix <- dataset_wide %>%
+  column_to_rownames(var = "Dataset_unique") %>%
+  select(-Dataset) %>%
+  as.data.frame()
+
+dataset_matrix[is.na(dataset_matrix)] <- 0
+
+
+dataset_matrix <- dataset_matrix[, apply(dataset_matrix, 2, function(x) length(unique(x)) > 1)]
+
+dataset_matrix[] <- lapply(dataset_matrix, as.numeric)
+
+
+
+
+# 9. Compute Euclidean distance and hierarchical clustering for datasets
+
+d_rows <- dist(dataset_matrix, method = "euclidean")
+hc_rows <- hclust(d_rows, method = "ward.D2")
+
+
+# 10. Compute Euclidean distance and clustering for indicators (columns)
+
+d_cols <- dist(t(dataset_matrix), method = "euclidean")
+hc_cols <- hclust(d_cols, method = "ward.D2")
+
+
+# 11. Determine optimal number of clusters by silhouette for datasets
+
+sil_width <- numeric(10)
+for(k in 2:10){  
+  cluster_k <- cutree(hc_rows, k = k)
+  sil <- silhouette(cluster_k, d_rows)
+  sil_width[k] <- mean(sil[, 3])
+}
+plot(2:10, sil_width[2:10], type = "b", xlab = "Number of clusters", ylab = "Average silhouette width",
+     main = "Silhouette Method for Optimal Dataset Clusters")
+optimal_k <- which.max(sil_width)
+cat("Optimal number of clusters:", optimal_k, "\n")
+
+
+# 12. Assign dataset clusters
+
+clusters <- cutree(hc_rows, k = optimal_k)
+dataset_clusters <- data.frame(Dataset = rownames(dataset_matrix), Cluster = clusters)
+print(dataset_clusters)
+
+
+# 13. Row annotation for heatmap
+
+row_annotation <- data.frame(Cluster = factor(clusters))
+rownames(row_annotation) <- rownames(dataset_matrix)
+
+
+# 14. Column annotation being the dataset each indicator belongs to
+
+col_annotation <- df_filtered %>%
+  select(Dataset, Indicator_unique) %>%
+  distinct() %>%
+  column_to_rownames("Indicator_unique")
+
+
+ordered_cols <- intersect(colnames(dataset_matrix), rownames(col_annotation))
+dataset_matrix_ordered <- as.matrix(dataset_matrix[, ordered_cols, drop = FALSE])
+col_annotation_ordered <- col_annotation[ordered_cols, , drop = FALSE]
+
+
+# 15. Define colors for annotations
+
+n_row_clusters <- length(unique(clusters))
+row_colors <- setNames(brewer.pal(n = max(3, n_row_clusters), name = "Set1")[1:n_row_clusters],
+                       unique(clusters))
+col_datasets <- unique(col_annotation_ordered$Dataset)
+col_colors <- setNames(brewer.pal(n = max(3, length(col_datasets)), name = "Paired")[1:length(col_datasets)],
+                       col_datasets)
+annotation_colors <- list(Cluster = row_colors, Dataset = col_colors)
+
+
+# 16. Plot heatmap of dataset and indicator clustering
+
+pheatmap(dataset_matrix_ordered,
+         annotation_row = row_annotation,
+         annotation_col = col_annotation_ordered,
+         annotation_colors = annotation_colors,
+         cluster_rows = hc_rows,
+         cluster_cols = hc_cols,
+         clustering_distance_rows = d_rows,
+         clustering_distance_cols = d_cols,
+         clustering_method = "ward.D2",
+         main = "Heatmap: Dataset & Indicator Clusters (Euclidean)",
+         show_rownames = TRUE,
+         show_colnames = FALSE,
+         fontsize = 8,
+         fontsize_row = 6,
+         fontsize_col = 6,
+         legend = TRUE,
+         annotation_legend = TRUE,
+         treeheight_row = 50,
+         treeheight_col = 50,
+         border_color = NA,
+         legend_fontsize = 6,
+         annotation_names_row = TRUE,
+         annotation_names_col = TRUE
+)
+
+
+```
+
+
+#HIERARCHICAL CLUSTERING ATTEMPT 3
+
+```{r}
+
+
+# 1. Load required packages
+
+library(dplyr)
+library(cluster)
+library(pheatmap)
+library(RColorBrewer)
+
+
+# 2. Use datset loaded as HDPSAdata
+
+df <- HDPSAdata
+
+
+# 3. Convert Value to numeric and filter invalid values
+
+df$Value <- as.numeric(df$Value)
+df <- df %>% filter(!is.na(Value) & !is.infinite(Value))
+
+
+# 4. Keep only indicator values where IndicatorType == 'I'
+
+df_filtered <- df %>% filter(IndicatorType == "I")
+
+
+# 5. Aggregate by Dataset using mean of all indicators
+
+dataset_summary <- df_filtered %>%
+  group_by(Dataset) %>%
+  summarise(Value_mean = mean(Value, na.rm = TRUE),
+            Value_sd   = sd(Value, na.rm = TRUE),
+            Value_min  = min(Value, na.rm = TRUE),
+            Value_max  = max(Value, na.rm = TRUE)) %>%
+  ungroup()
+
+
+# 6. Prepare matrix for clustering
+
+dataset_matrix <- dataset_summary %>%
+  column_to_rownames(var = "Dataset") %>%
+  as.matrix()
+
+
+# 7. Scale values
+
+dataset_matrix_scaled <- scale(dataset_matrix)
+
+
+# 8. Compute Euclidean distance and hierarchical clustering
+
+dist_matrix <- dist(dataset_matrix_scaled, method = "euclidean")
+hc <- hclust(dist_matrix, method = "ward.D2")
+
+
+# 9. Determine optimal number of clusters using silhouette
+
+sil_width <- numeric(10)
+for(k in 2:10){  
+  cluster_k <- cutree(hc, k = k)
+  sil <- silhouette(cluster_k, dist_matrix)
+  sil_width[k] <- mean(sil[, 3])
+}
+plot(2:10, sil_width[2:10], type = "b", xlab = "Number of clusters", 
+     ylab = "Average silhouette width", main = "Silhouette for Dataset Clusters")
+optimal_k <- which.max(sil_width)
+cat("Optimal number of clusters:", optimal_k, "\n")
+
+
+# 10. Assign clusters
+
+clusters <- cutree(hc, k = optimal_k)
+dataset_clusters <- data.frame(Dataset = rownames(dataset_matrix), Cluster = clusters)
+print(dataset_clusters)
+
+
+# 11. Heatmap of datasets 
+
+row_annotation <- data.frame(Cluster = factor(clusters))
+rownames(row_annotation) <- rownames(dataset_matrix)
+
+row_colors <- setNames(brewer.pal(n = max(3, length(unique(clusters))), name = "Set1"),
+                       unique(clusters))
+
+annotation_colors <- list(Cluster = row_colors)
+
+pheatmap(dataset_matrix_scaled,
+         annotation_row = row_annotation,
+         annotation_colors = annotation_colors,
+         cluster_rows = hc,
+         cluster_cols = FALSE,
+         main = "Dataset Clustering (Aggregated Indicators)",
+         show_rownames = TRUE,
+         show_colnames = TRUE)
+
+
+```
+
+#HIERARCHICAL CLUSTERING ATTEMPT 4
+
+```{r}
+
+# 1. Load packages
+
+library(dplyr)
+library(pheatmap)
+library(RColorBrewer)
+library(cluster)
+
+
+# 2. Use dataset loaded as HDPSAdata
+
+df <- HDPSAdata
+
+
+# 3. Convert Value to numeric and filter out invalid values
+
+df$Value <- as.numeric(df$Value)
+df <- df %>% filter(!is.na(Value) & !is.infinite(Value))
+
+
+# 4. Keep only indicator values
+
+df_filtered <- df %>% filter(IndicatorType == "I")
+
+
+# 5. Aggregate by Dataset by mean of all indicators 
+
+dataset_summary <- df_filtered %>%
+  group_by(Dataset) %>%
+  summarise(Value_mean = mean(Value, na.rm = TRUE)) %>%
+  ungroup()
+
+
+# 6. Prepare matrix for clustering
+
+dataset_matrix <- dataset_summary %>%
+  column_to_rownames(var = "Dataset") %>%
+  as.matrix()
+
+
+# 7. Scale values
+
+dataset_matrix_scaled <- scale(dataset_matrix)
+
+
+# 8. Compute Euclidean distance and hierarchical clustering
+
+dist_matrix <- dist(dataset_matrix_scaled, method = "euclidean")
+hc <- hclust(dist_matrix, method = "ward.D2")
+
+
+# 9. Determine optimal number of clusters using silhouette
+
+sil_width <- numeric(10)
+for(k in 2:10){  
+  cluster_k <- cutree(hc, k = k)
+  sil <- silhouette(cluster_k, dist_matrix)
+  sil_width[k] <- mean(sil[, 3])
+}
+
+plot(2:10, sil_width[2:10], type = "b", xlab = "Number of clusters", 
+     ylab = "Average silhouette width", main = "Silhouette for Dataset Clusters")
+optimal_k <- which.max(sil_width)
+cat("Optimal number of clusters:", optimal_k, "\n")
+
+
+# 10. Assign clusters
+
+clusters <- cutree(hc, k = optimal_k)
+dataset_clusters <- data.frame(Dataset = rownames(dataset_matrix), Cluster = clusters)
+print(dataset_clusters)
+
+
+# 11. Heatmap of datasets
+
+row_annotation <- data.frame(Cluster = factor(clusters))
+rownames(row_annotation) <- rownames(dataset_matrix)
+
+row_colors <- setNames(brewer.pal(n = max(3, length(unique(clusters))), name = "Set1"),
+                       unique(clusters))
+annotation_colors <- list(Cluster = row_colors)
+
+pheatmap(dataset_matrix_scaled,
+         annotation_row = row_annotation,
+         annotation_colors = annotation_colors,
+         cluster_rows = hc,
+         cluster_cols = FALSE,
+         main = "Dataset Clustering (Mean of Indicators)",
+         show_rownames = TRUE,
+         show_colnames = TRUE)
+
+```
+
